@@ -10,6 +10,7 @@
   },
   "license": "MIT",
   "main": "electron/main.cjs",
+  "type": "module",
   "private": true,
   "scripts": {
     "dev": "concurrently -k \"npm:dev:vite\" \"npm:dev:electron\"",

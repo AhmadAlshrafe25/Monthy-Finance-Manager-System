@@ -16,7 +16,7 @@ export const Toast: React.FC<ToastProps> = ({ toast, onDismiss }) => {
   if (!toast) return null;
 
   return (
-    <div className="fixed right-4 bottom-12 z-50 flex items-center gap-3 rounded border-2 border-green-700 bg-white px-3.5 py-2 text-xs font-semibold text-neutral-900 shadow-lg">
+    <div className="fixed right-4 bottom-12 z-50 flex items-center gap-3 rounded border-2 border-green-700 bg-white px-3.5 py-2 text-xs font-semibold text-neutral-900 shadow-lg dark:border-emerald-500 dark:bg-[#111111] dark:text-neutral-100">
       <span>{toast.text}</span>
       {toast.onUndo && (
         <button
@@ -33,7 +33,7 @@ export const Toast: React.FC<ToastProps> = ({ toast, onDismiss }) => {
       <button
         type="button"
         onClick={onDismiss}
-        className="text-neutral-500 transition hover:text-red-600"
+        className="text-neutral-500 transition hover:text-red-600 dark:text-neutral-400 dark:hover:text-red-400"
       >
         <X className="h-3.5 w-3.5" />
       </button>

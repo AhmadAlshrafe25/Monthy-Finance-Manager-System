@@ -10,6 +10,7 @@ import {
   FinanceStore,
   IncomeEntry,
   MonthData,
+  ThemeMode,
 } from './types/finance';
 import {
   calculateMonthSummary,
@@ -28,7 +29,6 @@ import {
   FALLBACK_CATEGORIES,
   createEmptyMonth,
   createEmptyStore,
-  createStarterStore,
   migrateStore,
 } from './lib/seed';
 import { getCurrentMonthKey, getDefaultDateForMonth, monthToCsv, shiftMonthKey } from './lib/format';
@@ -65,6 +65,38 @@ export const App: React.FC = () => {
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [cloudStatus, setCloudStatus] = useState<CloudStatus>(EMPTY_CLOUD_STATUS);
   const [cloudSyncing, setCloudSyncing] = useState(false);
+
+  const [localTheme, setLocalTheme] = useState<ThemeMode>(() => {
+    if (typeof window !== 'undefined') {
+      const stored = localStorage.getItem('mfms_theme') as ThemeMode;
+      if (stored === 'light' || stored === 'dark' || stored === 'system') return stored;
+    }
+    return 'system';
+  });
+
+  const [systemDark, setSystemDark] = useState<boolean>(() => {
+    if (typeof window !== 'undefined' && window.matchMedia) {
+      return window.matchMedia('(prefers-color-scheme: dark)').matches;
+    }
+    return false;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const handler = (e: MediaQueryListEvent) => setSystemDark(e.matches);
+    media.addEventListener('change', handler);
+    return () => media.removeEventListener('change', handler);
+  }, []);
+
+  const theme: ThemeMode = store?.settings.theme ?? localTheme;
+  const isDark = theme === 'dark' || (theme === 'system' && systemDark);
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.classList.toggle('dark', isDark);
+    }
+  }, [isDark]);
 
   const salaryInputRef = useRef<HTMLInputElement | null>(null);
   const firstTableInputRef = useRef<HTMLInputElement | null>(null);
@@ -127,9 +159,9 @@ export const App: React.FC = () => {
         setStore(synced);
         saveStore(synced);
       } else {
-        const starter = createStarterStore();
-        setStore(starter);
-        saveStore(starter);
+        const fresh = createEmptyStore();
+        setStore(fresh);
+        saveStore(fresh);
       }
     });
     getCloudStatus().then((st) => {
@@ -249,7 +281,7 @@ export const App: React.FC = () => {
 
   if (!store || !activeMonthData || !summary) {
     return (
-      <div className="flex h-screen items-center justify-center bg-white text-xs text-neutral-600">
+      <div className="flex h-screen items-center justify-center bg-white text-xs text-neutral-600 dark:bg-[#080808] dark:text-neutral-400">
         Loading Monthly Finance Sheet...
       </div>
     );
@@ -515,7 +547,28 @@ export const App: React.FC = () => {
 
   // Settings & Real Currency Conversion
   const handleUpdateSettings = (nextSettings: AppSettings) => {
+    if (nextSettings.theme) {
+      setLocalTheme(nextSettings.theme);
+      try {
+        localStorage.setItem('mfms_theme', nextSettings.theme);
+      } catch {}
+    }
     commitStore((prev) => ({ ...prev, settings: nextSettings }));
+  };
+
+  const handleToggleTheme = () => {
+    const nextTheme: ThemeMode = isDark ? 'light' : 'dark';
+    setLocalTheme(nextTheme);
+    try {
+      localStorage.setItem('mfms_theme', nextTheme);
+    } catch {}
+    commitStore((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        theme: nextTheme,
+      },
+    }));
   };
 
   const handleChangeCurrency = (targetCurrency: CurrencyConfig) => {
@@ -577,21 +630,13 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleClearDemo = () => {
+  const handleResetAllData = () => {
     const fresh = createEmptyStore(store.settings.currency);
     setStore(fresh);
     saveStore(fresh);
     setActiveSheet('sheet');
     showToast('Blank sheet ready — type your salary in Row 1!');
     setTimeout(() => salaryInputRef.current?.focus(), 40);
-  };
-
-  const handleLoadDemo = () => {
-    const demo = createStarterStore();
-    setStore(demo);
-    saveStore(demo);
-    scheduleCloudAutoSync(demo);
-    showToast('Loaded sample demo sheet');
   };
 
   // Cloud Sync Handlers
@@ -713,20 +758,21 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-white text-neutral-900">
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-white text-neutral-900 dark:bg-[#080808] dark:text-neutral-100">
       <ExcelHeader
         activeMonth={store.activeMonth}
         availableMonths={availableMonths}
         currency={store.settings.currency}
-        isSampleData={store.settings.isSampleData}
+        theme={theme}
+        isDark={isDark}
+        onToggleTheme={handleToggleTheme}
         onSelectMonth={handleSelectMonth}
         onShiftMonth={handleShiftMonth}
         onChangeCurrency={handleChangeCurrency}
         onExportCsv={handleExportCsv}
-        onClearDemo={handleClearDemo}
       />
 
-      <main className="flex-1 overflow-y-auto bg-neutral-50 p-3 lg:p-4">
+      <main className="flex-1 overflow-y-auto bg-neutral-50 p-3 lg:p-4 dark:bg-[#080808]">
         <div className="mx-auto max-w-[1650px] space-y-4">
           {activeSheet === 'sheet' && (
             <>
@@ -737,6 +783,7 @@ export const App: React.FC = () => {
                 summary={summary}
                 currency={store.settings.currency}
                 visibleBucketIds={visibleBucketIds}
+                isDark={isDark}
                 salaryInputRef={salaryInputRef}
                 onFocusBucketTable={handleFocusBucketTable}
                 onSetSalary={handleSetSalary}
@@ -759,6 +806,7 @@ export const App: React.FC = () => {
                 expenses={activeMonthData.expenses}
                 categoriesByBucket={store.settings.categories}
                 currency={store.settings.currency}
+                isDark={isDark}
                 searchInputRef={expenseSearchRef}
                 firstTableInputRef={firstTableInputRef}
                 onToggleVisibleBucket={handleToggleVisibleBucket}
@@ -776,6 +824,7 @@ export const App: React.FC = () => {
               summary={summary}
               multiMonthTrends={multiMonthTrends}
               currency={store.settings.currency}
+              isDark={isDark}
             />
           )}
 
@@ -792,8 +841,7 @@ export const App: React.FC = () => {
               onExportJson={handleExportJson}
               onExportCsv={handleExportCsv}
               onImportJson={handleImportJson}
-              onLoadDemoData={handleLoadDemo}
-              onResetAllData={handleClearDemo}
+              onResetAllData={handleResetAllData}
               onPickCloudFolder={handlePickCloudFolder}
               onConnectCloudFolder={handleConnectCloudFolder}
               onConnectGoogle={handleConnectGoogle}
@@ -808,15 +856,15 @@ export const App: React.FC = () => {
       </main>
 
       {/* Bottom Tabs: Simple Salary, Analytics, Settings */}
-      <footer className="flex h-9 shrink-0 items-center justify-between border-t border-neutral-300 bg-neutral-100 px-3 select-none">
+      <footer className="flex h-9 shrink-0 items-center justify-between border-t border-neutral-300 bg-neutral-100 px-3 select-none dark:border-neutral-800 dark:bg-[#111111]">
         <div className="flex h-full items-end gap-1">
           <button
             type="button"
             onClick={() => setActiveSheet('sheet')}
             className={`flex h-8 items-center gap-1.5 rounded-t border-x border-t px-4 text-xs font-bold transition ${
               activeSheet === 'sheet'
-                ? 'border-neutral-300 border-b-white bg-white text-green-700 shadow-sm'
-                : 'border-transparent bg-neutral-200/70 text-neutral-600 hover:bg-neutral-200'
+                ? 'border-neutral-300 border-b-white bg-white text-green-700 shadow-sm dark:border-neutral-800 dark:border-b-[#080808] dark:bg-[#080808] dark:text-emerald-400'
+                : 'border-transparent bg-neutral-200/70 text-neutral-600 hover:bg-neutral-200 dark:bg-[#151515] dark:text-neutral-400 dark:hover:bg-[#1c1c1c] dark:hover:text-neutral-200'
             }`}
           >
             <Wallet className="h-3.5 w-3.5" />
@@ -828,8 +876,8 @@ export const App: React.FC = () => {
             onClick={() => setActiveSheet('analytics')}
             className={`flex h-8 items-center gap-1.5 rounded-t border-x border-t px-4 text-xs font-bold transition ${
               activeSheet === 'analytics'
-                ? 'border-neutral-300 border-b-white bg-white text-green-700 shadow-sm'
-                : 'border-transparent bg-neutral-200/70 text-neutral-600 hover:bg-neutral-200'
+                ? 'border-neutral-300 border-b-white bg-white text-green-700 shadow-sm dark:border-neutral-800 dark:border-b-[#080808] dark:bg-[#080808] dark:text-emerald-400'
+                : 'border-transparent bg-neutral-200/70 text-neutral-600 hover:bg-neutral-200 dark:bg-[#151515] dark:text-neutral-400 dark:hover:bg-[#1c1c1c] dark:hover:text-neutral-200'
             }`}
           >
             <BarChart3 className="h-3.5 w-3.5" />
@@ -841,8 +889,8 @@ export const App: React.FC = () => {
             onClick={() => setActiveSheet('settings')}
             className={`flex h-8 items-center gap-1.5 rounded-t border-x border-t px-4 text-xs font-bold transition ${
               activeSheet === 'settings'
-                ? 'border-neutral-300 border-b-white bg-white text-green-700 shadow-sm'
-                : 'border-transparent bg-neutral-200/70 text-neutral-600 hover:bg-neutral-200'
+                ? 'border-neutral-300 border-b-white bg-white text-green-700 shadow-sm dark:border-neutral-800 dark:border-b-[#080808] dark:bg-[#080808] dark:text-emerald-400'
+                : 'border-transparent bg-neutral-200/70 text-neutral-600 hover:bg-neutral-200 dark:bg-[#151515] dark:text-neutral-400 dark:hover:bg-[#1c1c1c] dark:hover:text-neutral-200'
             }`}
           >
             <Settings className="h-3.5 w-3.5" />
@@ -850,25 +898,25 @@ export const App: React.FC = () => {
           </button>
         </div>
 
-        <div className="hidden items-center gap-3 text-[11px] text-neutral-500 sm:flex">
+        <div className="hidden items-center gap-3 text-[11px] text-neutral-500 sm:flex dark:text-neutral-400">
           <span>
-            <kbd className="rounded border border-neutral-300 bg-white px-1 font-mono text-[10px]">Alt+S</kbd> Salary
+            <kbd className="rounded border border-neutral-300 bg-white px-1 font-mono text-[10px] dark:border-neutral-800 dark:bg-[#181818] dark:text-neutral-300">Alt+S</kbd> Salary
           </span>
           <span>
-            <kbd className="rounded border border-neutral-300 bg-white px-1 font-mono text-[10px]">Alt+E</kbd> Add Fee
+            <kbd className="rounded border border-neutral-300 bg-white px-1 font-mono text-[10px] dark:border-neutral-800 dark:bg-[#181818] dark:text-neutral-300">Alt+E</kbd> Add Fee
           </span>
           <span>
-            <kbd className="rounded border border-neutral-300 bg-white px-1 font-mono text-[10px]">/</kbd> Search
+            <kbd className="rounded border border-neutral-300 bg-white px-1 font-mono text-[10px] dark:border-neutral-800 dark:bg-[#181818] dark:text-neutral-300">/</kbd> Search
           </span>
           <button
             type="button"
             onClick={() => setActiveSheet('settings')}
             className={`flex items-center gap-1 font-semibold transition ${
               cloudSyncing
-                ? 'text-yellow-700'
+                ? 'text-yellow-700 dark:text-amber-400'
                 : cloudStatus.connected
-                ? 'text-green-700 hover:underline'
-                : 'text-neutral-500 hover:text-neutral-800'
+                ? 'text-green-700 hover:underline dark:text-emerald-400'
+                : 'text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200'
             }`}
             title="Click to manage Cloud Sync in Settings"
           >

@@ -80,27 +80,6 @@
 
 ---
 
-## Development & End-to-End Testing
-
-```bash
-# Install dependencies
-npm install
-
-# Run in development mode (hot-reload)
-npm run dev
-
-# Run unit tests + full Electron End-to-End (E2E) test suite
-npm run test:all
-
-# Run only the full Electron E2E test suite
-npm run test:e2e
-
-# Package desktop binaries for Linux (AppImage + tar.gz) and Windows (Setup.exe + zip)
-npm run package:all
-```
-
----
-
 ## License
 
-MIT © Ahmad
+MIT © Ahmad Alshrafi
